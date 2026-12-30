@@ -40,95 +40,17 @@ import slimeknights.tconstruct.smeltery.block.entity.module.MeltingModuleInvento
 import java.util.ArrayList;
 import java.util.HashSet;
 
-public class SmelteryTankBlock extends Block implements IWrenchable, IBE<SmelteryTankBlockEntity>
+public class SmelteryTankBlock extends AbstractHeatingTankBlock<SmelteryTankBlockEntity>
 {
-    public static final BooleanProperty TOP = BooleanProperty.create("top");
-    public static final BooleanProperty BOTTOM = BooleanProperty.create("bottom");
-    public static final EnumProperty<FluidTankBlock.Shape> SHAPE = EnumProperty.create("shape", FluidTankBlock.Shape.class);
-    public static final BooleanProperty IN_STRUCTURE = ControllerBlock.IN_STRUCTURE;
-
     public static final int ITEMS_PER_BLOCK = 4;
     public static final int MB_PER_BLOCK = 1080;
 
-
-    @Override
-    public VoxelShape getVisualShape(BlockState pState, BlockGetter pReader, BlockPos pPos, CollisionContext pContext) {
-        return Shapes.empty();
-    }
-
-    @Override
-    public float getShadeBrightness(BlockState pState, BlockGetter pLevel, BlockPos pPos) {
-        return 1.0F;
-    }
-
-    @Override
-    public BlockState mirror(BlockState state, Mirror mirror) {
-        if (mirror == Mirror.NONE)
-            return state;
-        boolean x = mirror == Mirror.FRONT_BACK;
-        switch (state.getValue(SHAPE)) {
-            case WINDOW_NE:
-                return state.setValue(SHAPE, x ? FluidTankBlock.Shape.WINDOW_NW : FluidTankBlock.Shape.WINDOW_SE);
-            case WINDOW_NW:
-                return state.setValue(SHAPE, x ? FluidTankBlock.Shape.WINDOW_NE : FluidTankBlock.Shape.WINDOW_SW);
-            case WINDOW_SE:
-                return state.setValue(SHAPE, x ? FluidTankBlock.Shape.WINDOW_SW : FluidTankBlock.Shape.WINDOW_NE);
-            case WINDOW_SW:
-                return state.setValue(SHAPE, x ? FluidTankBlock.Shape.WINDOW_SE : FluidTankBlock.Shape.WINDOW_NW);
-            default:
-                return state;
-        }
-    }
-
-    @Override
-    public BlockState rotate(BlockState state, Rotation rotation) {
-        for (int i = 0; i < rotation.ordinal(); i++)
-            state = rotateOnce(state);
-        return state;
-    }
-
-    private BlockState rotateOnce(BlockState state) {
-        switch (state.getValue(SHAPE)) {
-            case WINDOW_NE:
-                return state.setValue(SHAPE, FluidTankBlock.Shape.WINDOW_SE);
-            case WINDOW_NW:
-                return state.setValue(SHAPE, FluidTankBlock.Shape.WINDOW_NE);
-            case WINDOW_SE:
-                return state.setValue(SHAPE, FluidTankBlock.Shape.WINDOW_SW);
-            case WINDOW_SW:
-                return state.setValue(SHAPE, FluidTankBlock.Shape.WINDOW_NW);
-            default:
-                return state;
-        }
-    }
-
-    @Override
-    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> p_206840_1_)
-    {
-        p_206840_1_.add(TOP, BOTTOM, SHAPE, IN_STRUCTURE);
-    }
-
-    @Override
-    public InteractionResult onWrenched(BlockState state, UseOnContext context) {
-        withBlockEntityDo(context.getLevel(), context.getClickedPos(), SmelteryTankBlockEntity::toggleWindows);
-        return InteractionResult.SUCCESS;
-    }
-
     public SmelteryTankBlock(Properties pProperties) {
         super(pProperties);
-        registerDefaultState(defaultBlockState().setValue(TOP, true)
-                .setValue(BOTTOM, true)
-                .setValue(SHAPE, FluidTankBlock.Shape.WINDOW)
-                .setValue(IN_STRUCTURE, true));
     }
 
     public static boolean isSmelteryTank(BlockState state) {
         return state.getBlock() instanceof SmelteryTankBlock;
-    }
-
-    @Override
-    public VoxelShape getBlockSupportShape(BlockState pState, BlockGetter pReader, BlockPos pPos) {
-        return Shapes.block();
     }
 
     @Override
@@ -139,24 +61,6 @@ public class SmelteryTankBlock extends Block implements IWrenchable, IBE<Smelter
     @Override
     public BlockEntityType<? extends SmelteryTankBlockEntity> getBlockEntityType() {
         return ModBlockEntities.SMELTERY_TANK_BLOCK_ENTITY.get();
-    }
-
-    @Override
-    public void onPlace(BlockState state, Level world, BlockPos pos, BlockState oldState, boolean moved) {
-        if (oldState.getBlock() == state.getBlock())
-            return;
-        if (moved)
-            return;
-        withBlockEntityDo(world, pos, SmelteryTankBlockEntity::updateConnectivity);
-    }
-
-    @Override
-    public SoundType getSoundType(BlockState state, LevelReader world, BlockPos pos, Entity entity) {
-        SoundType soundType = super.getSoundType(state, world, pos, entity);
-        if (entity != null && entity.getPersistentData()
-                .contains("SilenceTankSound"))
-            return FluidTankBlock.SILENCED_METAL;
-        return soundType;
     }
 
     @Override
@@ -213,7 +117,7 @@ public class SmelteryTankBlock extends Block implements IWrenchable, IBE<Smelter
             }
             int itemsToGivePer = (int)Math.ceil(archive.itemAmount / (double)redistributeTargets.size());
             int fluidToGivePer = (int)Math.ceil(archive.fluidAmount / (double)redistributeTargets.size());
-            while (archive.itemStacks.size() > 0 || archive.fluidStacks.size() > 0)
+            while (!archive.itemStacks.isEmpty() || !archive.fluidStacks.isEmpty())
             {
                 for (SmelteryTankBlockEntity blockE: redistributeTargets)
                 {
@@ -221,7 +125,7 @@ public class SmelteryTankBlock extends Block implements IWrenchable, IBE<Smelter
                     int itemsGiven = 0;
                     while (fluidGiven < fluidToGivePer)
                     {
-                        if (archive.fluidStacks.size() == 0) break;
+                        if (archive.fluidStacks.isEmpty()) break;
                         int chosenFluidIndex = world.getRandom().nextInt(archive.fluidStacks.size());
                         FluidStack retrievedStack = archive.fluidStacks.get(chosenFluidIndex);
                         int amountTaken = Math.min(retrievedStack.getAmount(), fluidToGivePer);
@@ -237,7 +141,7 @@ public class SmelteryTankBlock extends Block implements IWrenchable, IBE<Smelter
                     }
                     while (itemsGiven < itemsToGivePer)
                     {
-                        if (archive.itemStacks.size() == 0) break;
+                        if (archive.itemStacks.isEmpty()) break;
                         int chosenItemIndex = world.getRandom().nextInt(archive.itemStacks.size());
                         ItemStack retrievedStack = archive.itemStacks.get(chosenItemIndex);
                         ItemStack fillStack = retrievedStack.split(itemsToGivePer);
@@ -262,7 +166,6 @@ public class SmelteryTankBlock extends Block implements IWrenchable, IBE<Smelter
             {
                 blockE.updateToClients();
             }
-            // TODO: implement handling leftovers
         }
     }
 }
