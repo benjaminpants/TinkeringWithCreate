@@ -76,10 +76,15 @@ public abstract class AbstractHeatingTankBlockEntity extends SmartBlockEntity im
         window = true;
         updateConnectivity = false;
         updateCapability = false;
+        InitializeFakeEntity();
+        updateSize(1);
+    }
+
+    public void InitializeFakeEntity()
+    {
         fakeEntity = createNewFakeEntity();
         itemCapability = LazyOptional.of(() -> getFakeEntity().getMeltingInventory());
         fluidCapability = LazyOptional.of(() -> getFakeEntity().getTank());
-        updateSize(1);
     }
 
     @Override

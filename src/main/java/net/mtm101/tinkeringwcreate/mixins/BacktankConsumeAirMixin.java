@@ -23,7 +23,7 @@ public class BacktankConsumeAirMixin {
     private static void consumeAir(LivingEntity entity, ItemStack backtank, float i, CallbackInfo ci)
     {
         if (!(backtank.getItem() instanceof TinkersBacktankItem)) return; // not relevant for us
-        if (BacktankUtil.getAir(backtank) >= 10) return;
+        //if (BacktankUtil.getAir(backtank) >= 10) return;
         ToolStack tool = ToolStack.from(backtank);
         int amount = (int) Math.floor(i);
         if (amount == 0) return;
