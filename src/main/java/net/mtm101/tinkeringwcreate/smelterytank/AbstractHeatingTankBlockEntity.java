@@ -18,6 +18,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -28,6 +29,7 @@ import net.minecraftforge.common.util.LazyOptional;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraftforge.items.IItemHandler;
+import net.mtm101.tinkeringwcreate.smelteryemulation.ArchivedSmelteryData;
 import net.mtm101.tinkeringwcreate.smelteryemulation.IFakeSmeltery;
 import slimeknights.tconstruct.smeltery.block.entity.controller.HeatingStructureBlockEntity;
 import slimeknights.tconstruct.smeltery.block.entity.module.MeltingModule;
@@ -37,6 +39,7 @@ import slimeknights.tconstruct.smeltery.block.entity.tank.SmelteryTank;
 
 import javax.annotation.Nullable;
 import java.text.DecimalFormat;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -157,7 +160,72 @@ public abstract class AbstractHeatingTankBlockEntity extends SmartBlockEntity im
         if (!isController())
             return;
         refreshController();
+        formMulti();
+    }
+
+    // TODO: delete. This doesn't work.
+    public boolean wasControllerLastMerge = false;
+
+    public void formMulti()
+    {
         ConnectivityHandler.formMulti(this);
+        ArrayList<ArchivedSmelteryData> archives = new ArrayList<>();
+        ArrayList<BlockPos> blockPoses = new ArrayList<>();
+        Direction.Axis axis = getMainConnectionAxis();
+        BlockPos origin = getController();
+        for (int yOffset = 0; yOffset < height; yOffset++) {
+            for (int xOffset = 0; xOffset < width; xOffset++) {
+                for (int zOffset = 0; zOffset < width; zOffset++) {
+
+                    BlockPos bPos = switch (axis) {
+                        case X -> origin.offset(yOffset, xOffset, zOffset);
+                        case Y -> origin.offset(xOffset, yOffset, zOffset);
+                        case Z -> origin.offset(xOffset, zOffset, yOffset);
+                    };
+
+                    if (bPos == origin) continue; // dont put the controller into this
+
+                    AbstractHeatingTankBlockEntity partAt = ConnectivityHandler.partAt(getType(), getLevel(), bPos);
+                    if (partAt == null)
+                        continue;
+                    if (!partAt.getController().equals(origin)) // not part of us
+                        continue;
+                    if (!partAt.wasControllerLastMerge) // was not a controller previous merge
+                        continue;
+                    partAt.wasControllerLastMerge = false; // clean
+
+                    if (!blockPoses.contains(partAt.getBlockPos())) {
+                        archives.add(partAt.getFakeEntityRaw().archiveData());
+                        blockPoses.add(partAt.getBlockPos());
+                    }
+                }
+            }
+        }
+        AbstractHeatingTankBlockEntity ourCurrentController = getControllerBE();
+        //OurCurrentController.refreshController(); // we need the latest/update to date size information that normally wouldn't be ready yet
+        //System.out.println("item count: " + ourCurrentController.height);
+        for (int i = 0; i < archives.size(); i++)
+        {
+            //AbstractHeatingTankBlockEntity partAt = ConnectivityHandler.partAt(getType(), getLevel(), blockPoses.get(i));
+            // insert everything
+            ArchivedSmelteryData data = archives.get(i);
+            IFakeSmeltery fakeSmeltery = ourCurrentController.getFakeEntity();
+            SmelteryTank<HeatingStructureBlockEntity> tank = fakeSmeltery.getTank();
+            MeltingModuleInventory meltingInventory = fakeSmeltery.getMeltingInventory();
+            for (FluidStack fluidStack: data.fluidStacks)
+            {
+                tank.fill(fluidStack, IFluidHandler.FluidAction.EXECUTE);
+            }
+            for (ItemStack itemStack: data.itemStacks)
+            {
+                for (int j = 0; j < meltingInventory.getSlots(); j++)
+                {
+                    if (!meltingInventory.validSlot(j)) continue;
+                    if (!meltingInventory.getStackInSlot(j).isEmpty()) continue;
+                    meltingInventory.insertItem(j, itemStack, false);
+                }
+            }
+        }
     }
 
     public void refreshController()
@@ -294,6 +362,11 @@ public abstract class AbstractHeatingTankBlockEntity extends SmartBlockEntity im
         return isController() ? fakeEntity : getControllerBE().fakeEntity;
     }
 
+    public IFakeSmeltery getFakeEntityRaw()
+    {
+        return fakeEntity;
+    }
+
     @Override
     public AbstractHeatingTankBlockEntity getControllerBE() {
         if (isController() || !hasLevel())
@@ -330,6 +403,7 @@ public abstract class AbstractHeatingTankBlockEntity extends SmartBlockEntity im
             return;
         if (controller.equals(this.controller))
             return;
+        wasControllerLastMerge = isController();
         this.controller = controller;
         refreshCapability();
         setChanged();
@@ -340,11 +414,13 @@ public abstract class AbstractHeatingTankBlockEntity extends SmartBlockEntity im
     public void removeController(boolean keepContents) {
         if (level.isClientSide)
             return;
+        wasControllerLastMerge = isController();
         controller = null;
         width = 1;
         height = 1;
         updateConnectivity = true;
         if ((fakeEntity == null) || (!keepContents)) {
+            wasControllerLastMerge = false;
             fakeEntity = createNewFakeEntity();
         }
 
